@@ -30,6 +30,9 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
       if (history.replaceState) history.replaceState(null, "", `#${slides[activeSlide].id}`);
+      document.dispatchEvent(new CustomEvent("trip-day-change", {
+        detail: { date: slides[activeSlide].id.replace("day-", "") }
+      }));
     };
 
     if (dots) {
@@ -66,21 +69,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const spotCards = Array.from(document.querySelectorAll(".spot-card[data-city]"));
-  const dateButtons = Array.from(document.querySelectorAll("[data-trip-date]"));
-  const routePanel = document.querySelector("#selected-day-route");
+  const scheduleMapTarget = document.querySelector("#schedule-map");
+  const scheduleMapTitle = document.querySelector("#schedule-map-title");
+  const scheduleMapStatus = document.querySelector("#schedule-route-status");
   const dayPlans = {
     "2027-02-06": { city: "rome", title: "ローマ到着日", route: [["spanish", "スペイン広場"]], note: "到着後は体力に合わせて短く散策。無理なら休息を優先します。" },
     "2027-02-07": { city: "rome", title: "古代ローマ遺跡", route: [["colosseum", "コロッセオ（内部）"], ["arch", "コンスタンティヌス帝の凱旋門"], ["caracalla", "カラカラ浴場"], ["palatine", "パラティーノの丘", "forum"], ["forum", "フォロ・ロマーノ"]], note: "10時ごろ開始の目安。昼食後にパラティーノの丘・フォロへ。第1日曜の混雑と冬季の開館時間によって全て回れない可能性があります。" },
     "2027-02-08": { city: "rome", title: "ローマ歴史地区", route: [["trevi", "トレヴィの泉"], ["pantheon", "パンテオン"], ["navona", "ナヴォーナ広場"], ["truth", "真実の口"]], note: "中心部を巡り、最後に真実の口へ向かう予定です。" },
     "2027-02-09": { city: "rome", title: "バチカン周辺", route: [["vatican", "バチカン美術館 → システィーナ礼拝堂"], ["basilica", "サン・ピエトロ大聖堂"], ["castel-santangelo", "サンタンジェロ城"]], note: "バチカン美術館とサンタンジェロ城の両方を訪問先として確定。城は2/9の午後に組み込みます。" },
-    "2027-02-10": { city: "florence", title: "フィレンツェ到着日", route: [["florence-duomo", "ドゥオーモ大聖堂（無料入場・予定）"], ["uffizi", "ウフィツィ美術館"], ["ponte-vecchio", "ヴェッキオ橋"]], note: "10:55発・12:31着の列車移動後、昼食と荷物預けを済ませてからドゥオーモ大聖堂・ウフィツィ美術館へ。翌日は基本的に自由時間とし、ドゥオーモは前日に入れなかった場合のみ予備で訪問します。" },
-    "2027-02-11": { cities: ["florence", "venice"], title: "自由時間とベネツィアへの移動", route: [["florence-duomo", "ドゥオーモ（前日に行けなかった場合の予備）", "florence-duomo"]], note: "午前は自由時間。ドゥオーモに前日入れなかった場合だけ、列車前に立ち寄ります。13:30発・15:55着の列車移動後は観光予定を入れず自由に過ごします。地図のルートも予備の立ち寄り先として表示しています。" },
+    "2027-02-10": { city: "florence", title: "フィレンツェ到着日", route: [["florence-duomo", "ドゥオーモ大聖堂"], ["uffizi", "ウフィツィ美術館"], ["ponte-vecchio", "ヴェッキオ橋"]], note: "10:55発・12:31着の列車移動後、昼食と荷物預けを済ませてから観光します。ドゥオーモはこの日に訪問予定です。" },
+    "2027-02-11": { city: "florence", title: "フィレンツェからベネツィアへ移動", route: [], note: "この日は都市間の列車移動のみで、観光ルートはありません。" },
     "2027-02-12": { city: "venice", title: "ベネツィア観光日", route: [["san-marco", "サン・マルコ広場・大聖堂"], ["doges", "ドゥカーレ宮殿（候補）"], ["gondola", "ゴンドラ遊覧"], ["rialto", "リアルト橋"], ["grand-canal", "大運河"], ["dorsoduro", "ドルソドゥーロ（自由散策候補）"]], note: "大聖堂と昼のゴンドラを軸に、宮殿や散策は所要時間を見て調整します。" },
-    "2027-02-13": { city: "venice", title: "ベネツィア出発日", route: [], note: "観光は入れず、空港移動と15:25発のフライトを優先します。" },
+    "2027-02-13": { city: "venice", title: "ベネツィア空港へ移動", route: [["venice-airport", "ヴェネツィア・マルコ・ポーロ空港"]], note: "宿泊エリアから空港へ移動します。地図の徒歩ルートは目安で、実際の交通手段・所要時間は別途確認してください。" },
     "2027-02-14": { city: null, title: "帰国日", route: [], note: "ドバイ乗り継ぎ後、17:20に成田到着予定です。" }
   };
-  let selectedDate = "all";
-
   const maps = {};
   const mapMarkers = {};
   const routeLines = {};
@@ -99,11 +101,13 @@ document.addEventListener("DOMContentLoaded", () => {
     ],
     florence: [
       ["florence-duomo", "サンタ・マリア・デル・フィオーレ大聖堂", 43.7731, 11.2560], ["uffizi", "ウフィツィ美術館", 43.7678, 11.2553],
-      ["ponte-vecchio", "ヴェッキオ橋", 43.7679, 11.2531], ["signoria", "シニョリーア広場", 43.7694, 11.2559]
+      ["ponte-vecchio", "ヴェッキオ橋", 43.7679, 11.2531]
     ],
     venice: [
       ["san-marco", "サン・マルコ広場・大聖堂", 45.4342, 12.3388], ["doges", "ドゥカーレ宮殿", 45.4337, 12.3400],
-      ["rialto", "リアルト橋", 45.4380, 12.3359], ["grand-canal", "大運河", 45.4370, 12.3270], ["dorsoduro", "ドルソドゥーロ地区", 45.4310, 12.3260]
+      ["gondola", "ゴンドラ遊覧", 45.4330, 12.3370], ["rialto", "リアルト橋", 45.4380, 12.3359],
+      ["grand-canal", "大運河", 45.4370, 12.3270], ["dorsoduro", "ドルソドゥーロ地区", 45.4310, 12.3260],
+      ["venice-airport", "ヴェネツィア・マルコ・ポーロ空港", 45.5053, 12.3519]
     ]
   };
   const mapConfig = {
@@ -132,13 +136,103 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
   };
+  const spotGuide = {
+    colosseum: {
+      reservation: "time",
+      history: "72年頃にウェスパシアヌス帝が建設を始め、80年にティトゥス帝の時代に完成。約5万人を収容したとされる闘技場で、地下から舞台へ動物などを登場させる仕組みもありました。"
+    },
+    forum: {
+      reservation: "required",
+      history: "元老院議事堂や神殿が集まった古代ローマの政治・宗教・商業の中心地。隣のパラティーノの丘には皇帝宮殿が築かれ、ローマ建国伝説とも結び付いています。"
+    },
+    arch: {
+      history: "312年のミルウィウス橋の戦いでの勝利を記念し、315年に建立。門の装飾には、それ以前の皇帝の記念碑から転用された彫刻も見られます。"
+    },
+    caracalla: {
+      history: "212年頃に建設が始まり、216年頃に完成した巨大な公衆浴場。入浴だけでなく、運動や交流も楽しむ公共施設で、浴室やモザイクの規模が見どころです。"
+    },
+    trevi: {
+      history: "現在の噴水は1762年に完成。紀元前19年頃の水道アクア・ヴィルゴから水を引き、古代の水道技術とバロック芸術が一体になっています。"
+    },
+    pantheon: {
+      reservation: "time",
+      history: "紀元前27年頃の神殿を起源とし、現在の建物は2世紀に再建。ドーム頂部の開口部「オクルス」から自然光が差し込み、7世紀以降は教会として使われてきました。"
+    },
+    navona: {
+      history: "古代ドミティアヌス競技場の形を受け継ぐ広場。中央の四大河の噴水はベルニーニ作で、ナイル・ガンジス・ドナウ・ラプラタの各河川を表現しています。"
+    },
+    truth: {
+      history: "教会の入口にある古代の大理石円盤で、排水溝の蓋だったという説がありますが用途は確定していません。映画『ローマの休日』で知られるようになりました。"
+    },
+    vatican: {
+      reservation: "time",
+      history: "歴代教皇の美術品を所蔵。システィーナ礼拝堂では、ミケランジェロが1508〜1512年に描いた天井画《アダムの創造》や《最後の審判》が見られます。"
+    },
+    basilica: {
+      history: "現在の大聖堂は16〜17世紀に建設されました。聖ペトロの墓の上に建てられたという伝承があり、ミケランジェロの《ピエタ》やベルニーニの大天蓋が見どころです。"
+    },
+    "castel-santangelo": {
+      reservation: "required",
+      history: "2世紀にハドリアヌス帝の霊廟として建設され、のちに要塞や教皇の避難所として使われました。バチカンとは避難用の通路「パッセット・ディ・ボルゴ」で結ばれています。"
+    },
+    "florence-duomo": {
+      history: "建設は1296年に始まり、ブルネレスキ設計の巨大なドームは1436年に完成。白・緑・赤の大理石を使った外壁も、フィレンツェの繁栄を伝えます。"
+    },
+    uffizi: {
+      reservation: "time",
+      history: "1560年にコジモ1世が行政機関を集める「事務所」として建設を開始。のちにメディチ家のコレクションを収蔵し、《ヴィーナスの誕生》などルネサンスの名作で知られる美術館になりました。"
+    },
+    "ponte-vecchio": {
+      history: "現在の橋は1345年頃に完成。橋上の店舗と、メディチ家が街中を移動するため1565年に設けたヴァザーリの回廊が特徴です。"
+    },
+    gondola: {
+      reservation: "required",
+      history: "かつては市民の日常の交通手段だった、ヴェネツィアを象徴する手漕ぎ船。船体が黒いのは装飾を制限した歴史があり、左右非対称の形は船頭一人でも操りやすくする工夫です。"
+    },
+    "san-marco": {
+      reservation: "time",
+      history: "広場は共和国の政治・宗教の中心。現在の大聖堂は11世紀に建設され、ビザンティン様式のドームや金色のモザイクに東方との交易の歴史が表れています。"
+    },
+    doges: {
+      reservation: "time",
+      history: "現在の主要部分は14〜16世紀の建築で、総督の住居だけでなく共和国の政治・行政・司法の中心でした。ため息橋は宮殿の裁判所と牢獄を結んでいました。"
+    },
+    rialto: {
+      history: "1591年に完成した石造橋。商業の中心だったリアルト市場と大運河の両岸を結び、橋上の店舗や大きな石造アーチが特徴です。"
+    },
+    "grand-canal": {
+      history: "約3.8kmにわたり街をS字状に貫く主要水路。交易で栄えた商人や貴族の宮殿が並び、水上バスからゴシック・ルネサンス・バロック様式の建物を眺められます。"
+    },
+    dorsoduro: {
+      history: "大運河の南側に広がる地区。水辺や路地を歩きながら、ヴェネツィアの暮らしに近い落ち着いた街並みを楽しめます。"
+    }
+  };
 
-  function initializeMap(city) {
+  spotCards.forEach((card) => {
+    const guide = spotGuide[card.id];
+    const index = card.querySelector(".spot-index");
+    if (index) index.textContent = index.textContent.replace("確定", "");
+    card.querySelectorAll(".spot-meta .tag").forEach((tag) => tag.remove());
+    if (guide?.reservation) {
+      const badge = document.createElement("span");
+      badge.className = `tag ${guide.reservation === "time" ? "tag-time-book" : "tag-book"}`;
+      badge.textContent = guide.reservation === "time" ? "時刻予約必要" : "予約必要";
+      card.querySelector(".spot-meta")?.append(badge);
+    }
+    if (guide?.history) {
+      const history = document.createElement("p");
+      history.className = "spot-history";
+      history.textContent = guide.history;
+      card.append(history);
+    }
+  });
+
+  function initializeMap(city, targetId = `map-${city}`, includeStay = false) {
     if (maps[city]) {
       maps[city].invalidateSize();
       return;
     }
-    const target = document.querySelector(`#map-${city}`);
+    const target = document.getElementById(targetId);
     if (!target) return;
     if (!window.L) {
       target.innerHTML = '<p class="map-error">地図を読み込めませんでした。インターネット接続を確認してください。<br><a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMapを開く ↗</a></p>';
@@ -166,11 +260,13 @@ document.addEventListener("DOMContentLoaded", () => {
         date.textContent = `訪問予定：${visitDate}`;
         popupContent.append(date);
       }
-      const link = document.createElement("a");
-      link.href = `#${cardId}`;
-      link.dataset.mapSpot = cardId;
-      link.textContent = "詳細を見る ↗";
-      popupContent.append(link);
+      if (card) {
+        const link = document.createElement("a");
+        link.href = document.querySelector("#spot-list") ? `#${cardId}` : `spots.html#${cardId}`;
+        link.dataset.mapSpot = cardId;
+        link.textContent = "詳細を見る ↗";
+        popupContent.append(link);
+      }
       const marker = L.marker([lat, lng], {
         icon: L.divIcon({
           className: "custom-map-marker",
@@ -182,6 +278,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }).addTo(map).bindPopup(popupContent);
       mapMarkers[city].push({ id, marker });
     });
+    if (includeStay) {
     const stayPopupContent = document.createElement("div");
     stayPopupContent.className = "map-popup";
     const stayTitle = document.createElement("strong");
@@ -205,22 +302,9 @@ document.addEventListener("DOMContentLoaded", () => {
         popupAnchor: [0, -35]
       })
     }).addTo(map).bindPopup(stayPopupContent);
+    }
     maps[city] = map;
     routeLines[city] = null;
-  }
-
-  function activateMap(city) {
-    document.querySelectorAll(".map-tab").forEach((tab) => {
-      const active = tab.dataset.mapCity === city;
-      tab.classList.toggle("active", active);
-      tab.setAttribute("aria-selected", String(active));
-    });
-    document.querySelectorAll(".map-panel").forEach((panel) => {
-      const active = panel.dataset.mapPanel === city;
-      panel.hidden = !active;
-      panel.classList.toggle("active", active);
-    });
-    initializeMap(city);
   }
 
   function filterMapMarkers(city, visibleIds) {
@@ -338,144 +422,81 @@ document.addEventListener("DOMContentLoaded", () => {
       });
   }
 
-  function setActiveMaps(cities) {
-    const activeCities = new Set(cities);
-    document.querySelectorAll(".map-tab").forEach((tab) => {
-      const active = activeCities.has(tab.dataset.mapCity);
-      tab.classList.toggle("active", active);
-      tab.setAttribute("aria-selected", String(active));
-    });
-    document.querySelectorAll(".map-panel").forEach((panel) => {
-      const active = activeCities.has(panel.dataset.mapPanel);
-      panel.hidden = !active;
-      panel.classList.toggle("active", active);
-      if (active) initializeMap(panel.dataset.mapPanel);
-    });
+  let scheduleMapCity = null;
+
+  function disposeScheduleMap() {
+    if (!scheduleMapCity) return;
+    clearRoute(scheduleMapCity);
+    maps[scheduleMapCity]?.remove();
+    delete maps[scheduleMapCity];
+    delete mapMarkers[scheduleMapCity];
+    scheduleMapCity = null;
   }
 
-  function renderDay(date) {
-    selectedDate = date;
+  function renderScheduleMap(date) {
+    if (!scheduleMapTarget) return;
     const plan = dayPlans[date];
-    dateButtons.forEach((button) => {
-      const active = button.dataset.tripDate === date;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
-    const activeCities = plan ? (plan.cities || (plan.city ? [plan.city] : [])) : [];
-    const mapSection = document.querySelector("#city-maps");
-    if (mapSection) mapSection.hidden = activeCities.length === 0;
-    Object.keys(mapConfig).filter((city) => !activeCities.includes(city)).forEach(clearRoute);
-    setActiveMaps(activeCities);
-    const visibleCardIds = new Set((plan?.route || []).map(([id, , cardId = id]) => cardId));
-    spotCards.forEach((card) => {
-      card.hidden = Boolean(plan) && !visibleCardIds.has(card.id);
-    });
-    activeCities.forEach((city) => {
-      const cityRoute = plan.route.filter(([id]) => mapSpots[city].some(([spotId]) => spotId === id));
-      const cityVisibleIds = plan
-        ? cityRoute.flatMap(([id]) => id === "forum" ? ["forum", "palatine"] : [id])
-        : null;
-      filterMapMarkers(city, cityVisibleIds);
-      drawRoute(city, cityRoute);
-    });
-    if (routePanel) {
-      routePanel.replaceChildren();
-      const heading = document.createElement("h3");
-      heading.textContent = plan ? `${date.slice(5).replace("-", "/")} · ${plan.title}` : "全日程のルート";
-      routePanel.append(heading);
-      const steps = plan?.route || [];
-      if (steps.length) {
-        const list = document.createElement("ol");
-        list.className = "selected-route-list";
-        steps.forEach(([id, label, cardId = id]) => {
-          const item = document.createElement("li");
-          const link = document.createElement("a");
-          link.href = `#${cardId}`;
-          link.textContent = label;
-          item.append(link);
-          list.append(item);
-        });
-        routePanel.append(list);
+    if (scheduleMapTitle) scheduleMapTitle.textContent = `${date.slice(5).replace("-", "/")} · ${plan?.title || "移動日"}`;
+    if (!plan?.city || !plan.route.length) {
+      disposeScheduleMap();
+      scheduleMapTarget.hidden = true;
+      if (scheduleMapStatus) {
+        scheduleMapStatus.removeAttribute("data-route-status");
+        scheduleMapStatus.textContent = plan?.note || "この日は観光ルートの予定はありません。";
       }
-      const note = document.createElement("p");
-      note.textContent = plan ? plan.note : "日付別の観光地を一覧で表示しています。スポットを開くと訪問日と詳細を確認できます。";
-      routePanel.append(note);
+      return;
     }
+
+    if (scheduleMapCity && scheduleMapCity !== plan.city) disposeScheduleMap();
+    Object.keys(mapConfig).filter((city) => city !== plan.city).forEach(clearRoute);
+    scheduleMapCity = plan.city;
+    scheduleMapTarget.hidden = false;
+    if (scheduleMapStatus) {
+      scheduleMapStatus.dataset.routeStatus = plan.city;
+      scheduleMapStatus.textContent = "";
+    }
+    initializeMap(plan.city, "schedule-map", true);
+    const cityRoute = plan.route.filter(([id]) => mapSpots[plan.city].some(([spotId]) => spotId === id));
+    const visibleIds = cityRoute.flatMap(([id]) => id === "forum" ? ["forum", "palatine"] : [id]);
+    filterMapMarkers(plan.city, visibleIds);
+    drawRoute(plan.city, cityRoute);
   }
 
-  function showAllSpots(city = null) {
-    selectedDate = "all";
-    dateButtons.forEach((button) => {
-      const active = button.dataset.tripDate === "all";
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
-    const mapSection = document.querySelector("#city-maps");
-    if (mapSection) mapSection.hidden = false;
-    spotCards.forEach((card) => { card.hidden = Boolean(city) && card.dataset.city !== city; });
-    document.querySelectorAll(".map-tab").forEach((tab) => {
-      const active = tab.dataset.mapCity === (city || "rome");
-      tab.classList.toggle("active", active);
-      tab.setAttribute("aria-selected", String(active));
-    });
-    document.querySelectorAll(".map-panel").forEach((panel) => {
-      const active = panel.dataset.mapPanel === (city || "rome");
-      panel.hidden = !active;
-      panel.classList.toggle("active", active);
-    });
-    const mapCity = city || "rome";
-    initializeMap(mapCity);
-    filterMapMarkers(mapCity, null);
-    Object.keys(mapConfig).forEach(clearRoute);
-    if (routePanel) {
-      routePanel.replaceChildren();
-      const heading = document.createElement("h3");
-      heading.textContent = "全日程の観光地";
-      const note = document.createElement("p");
-      note.textContent = "日付別のスポットをすべて表示しています。上の日付選択で都市とルートを絞り込めます。";
-      routePanel.append(heading, note);
-    }
+  if (scheduleMapTarget) {
+    document.addEventListener("trip-day-change", (event) => renderScheduleMap(event.detail.date));
+    const activeSlide = slides.find((slide) => !slide.hidden);
+    if (activeSlide) renderScheduleMap(activeSlide.id.replace("day-", ""));
   }
 
-  dateButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      if (button.dataset.tripDate === "all") showAllSpots();
-      else renderDay(button.dataset.tripDate);
-    });
-  });
-
-  document.querySelectorAll(".map-tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const city = tab.dataset.mapCity;
-      const mapSection = document.querySelector("#city-maps");
-      if (mapSection) mapSection.hidden = false;
-      Object.keys(mapConfig).forEach(clearRoute);
-      selectedDate = "all";
-      dateButtons.forEach((dateButton) => {
-        const active = dateButton.dataset.tripDate === "all";
-        dateButton.classList.toggle("active", active);
-        dateButton.setAttribute("aria-pressed", String(active));
-      });
-      activateMap(city);
-      spotCards.forEach((card) => { card.hidden = card.dataset.city !== city; });
-      filterMapMarkers(city, null);
-      if (routePanel) {
-        routePanel.replaceChildren();
-        const heading = document.createElement("h3");
-        heading.textContent = `${tab.textContent.trim()} · 全日程の観光地`;
-        routePanel.append(heading);
-      }
-    });
-  });
-  if (document.querySelector(".map-panel")) {
+  const spotMapSection = document.querySelector("#city-maps");
+  if (spotMapSection) {
     const linkedSpot = document.getElementById(location.hash.slice(1));
-    const initialCity = linkedSpot?.dataset.city || ["rome", "florence", "venice"].find((city) => location.hash === `#${city}-map`) || "rome";
-    if (linkedSpot?.matches("details.spot-card")) {
-      showAllSpots(initialCity);
-      linkedSpot.hidden = false;
+    const initialCity = linkedSpot?.dataset.city
+      || ["rome", "florence", "venice"].find((city) => location.hash === `#${city}-map`)
+      || "rome";
+
+    const selectSpotCity = (city) => {
+      document.querySelectorAll(".map-tab").forEach((tab) => {
+        const active = tab.dataset.mapCity === city;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      document.querySelectorAll(".map-panel").forEach((panel) => {
+        const active = panel.dataset.mapPanel === city;
+        panel.hidden = !active;
+        panel.classList.toggle("active", active);
+      });
+      spotCards.forEach((card) => { card.hidden = card.dataset.city !== city; });
+      initializeMap(city);
+      filterMapMarkers(city, null);
+    };
+
+    document.querySelectorAll(".map-tab").forEach((tab) => {
+      tab.addEventListener("click", () => selectSpotCity(tab.dataset.mapCity));
+    });
+    selectSpotCity(initialCity);
+    if (linkedSpot?.matches(".spot-card")) {
       linkedSpot.open = true;
-    } else {
-      showAllSpots(initialCity === "rome" ? null : initialCity);
     }
   }
   document.addEventListener("click", (event) => {
